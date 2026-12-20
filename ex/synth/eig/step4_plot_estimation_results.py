@@ -3,7 +3,8 @@
 each figure is a single row of method-group panels (vfm_fmdre / tsm_ctsm / cls)
 via ex.utils.group_panels, plus sibling {stem}.md/.tex tables of the plotted
 values. metrics:
-  regret   -- normalized EIG regret, median-of-medians point + bootstrap IQR band
+  regret   -- normalized EIG regret, median-of-medians point + bootstrap IQR band,
+              with the empty range REGRET_CUT removed from the y axis
   eldr_err -- absolute |est - true| EIG error, mean +/- SE band
 pointwise LDR MAE is not available for eig: the raw campaign stored only the
 integrated est_eigs per cell, not per-sample LDR estimates.
@@ -28,6 +29,8 @@ DATA_DIM = config['data_dim']
 NSAMPLES = config['nsamples']
 
 XLABEL = r'Design optimality $\beta = \mathrm{EIG}(\xi) / \mathrm{EIG}_{\max}$'
+
+REGRET_CUT = (0.49, 0.85)
 
 
 def load(f, prefix):
@@ -59,14 +62,14 @@ def main():
     drawn = plot_group_row(
         betas, reg, reg_lo, reg_hi,
         xlabel=XLABEL, ylabel='Rel. EIG regret',
-        out_dir=FIGURES_DIR, prefix='eig_regret_mom', yscale='linear',
+        out_dir=FIGURES_DIR, prefix='eig_regret_mom', cut=REGRET_CUT,
     )
     # main-paper three-up (fig:eig_regret): one standalone panel per group.
     plot_group_singles(
         betas, reg, reg_lo, reg_hi,
         xlabel=r'$\beta = \mathrm{EIG}(\xi) / \mathrm{EIG}_{\max}$',
         ylabel='Rel. EIG regret', out_dir=FIGURES_DIR,
-        prefix_fmt='eig_estimation_{group}', ylim=(-0.02, 1.05),
+        prefix_fmt='eig_estimation_{group}', cut=REGRET_CUT,
     )
     regret_sections = [(
         'EIG regret -- MoM [bootstrap IQR] per beta',

@@ -52,9 +52,35 @@ def _resolve(members: list[str], present) -> list[str]:
     return out
 
 
+def _cut_axis(ax, cut, bands) -> None:
+    """remove the empty range cut = (a, b) from a linear y axis on [0, 1].
+
+    [0, a] fills the lower 83% of the panel and [b, 1.03] the top 12%, each with
+    linear spacing. a blank strip with slanted marks on the two spines shows the
+    break. raises ValueError if an array in bands has a value in (a, b).
+    """
+    a, b = cut
+    vals = np.concatenate([np.ravel(v) for v in bands])
+    if ((vals > a) & (vals < b)).any():
+        raise ValueError(f"axis cut {cut} hides plotted values")
+    knots, pos = [0.0, a, b, 1.03], [0.0, 0.83, 0.88, 1.0]
+    ax.set_yscale("function", functions=(lambda v: np.interp(v, knots, pos),
+                                         lambda p: np.interp(p, pos, knots)))
+    ax.set_ylim(knots[0], knots[-1])
+    ax.yaxis.set_major_locator(mticker.FixedLocator([*np.arange(0, a, 0.1), 1.0]))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%.1f"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    ax.add_patch(plt.Rectangle((-0.02, pos[1]), 1.04, pos[2] - pos[1], fc="white",
+                               ec="none", transform=ax.transAxes, zorder=9, clip_on=False))
+    for px in (0, 1):
+        for py in pos[1:3]:
+            ax.plot([px - 0.025, px + 0.025], [py - 0.018, py + 0.018], color="k",
+                    lw=1, transform=ax.transAxes, zorder=10, clip_on=False)
+
+
 def plot_group_row(x, mean, lo, hi, *, xlabel, ylabel, out_dir, prefix,
                    xscale="linear", yscale="linear", linthresh=None,
-                   ylim=None, panel_w=3.2, panel_h=2.6) -> list[str]:
+                   ylim=None, cut=None, panel_w=3.2, panel_h=2.6) -> list[str]:
     """one figure: len(METHOD_GROUPS) shared-y panels, methods split by group.
 
     print-size layout: fonts per SIZES, one pooled legend below the row (the
@@ -68,6 +94,8 @@ def plot_group_row(x, mean, lo, hi, *, xlabel, ylabel, out_dir, prefix,
       linthresh: symlog linear/log crossover (only used when yscale="symlog";
                  values below it are linear so exact 0 renders; default 1e-3).
       ylim: optional (lo, hi) shared y-range; computed from the data if None.
+      cut: optional empty y range (a, b) to remove, see _cut_axis. it replaces
+           yscale and ylim.
 
     a method with no finite mean is skipped; a group with no methods is dropped.
     emits {out_dir}/{prefix}.{pdf,png}; returns the methods drawn (figure order).
@@ -131,6 +159,8 @@ def plot_group_row(x, mean, lo, hi, *, xlabel, ylabel, out_dir, prefix,
         if yscale not in ("log", "symlog"):
             ax.grid(True, which="minor", alpha=0.12)
         ax.tick_params(labelsize=SIZES["tick"])
+        if cut is not None:
+            _cut_axis(ax, cut, [d[m] for d in (mean, lo, hi) for m in ms])
     axes[0].set_ylabel(ylabel, fontsize=SIZES["axlab"])
 
     handles, labels = [], []
@@ -262,7 +292,7 @@ def plot_alpha_group_row(x, mean, lo, hi, col_labels, ylim, *, xlabel, ylabel,
 
 
 def plot_group_singles(x, mean, lo, hi, *, xlabel, ylabel, out_dir, prefix_fmt,
-                       yscale="linear", ylim=None, legend_ncol=9,
+                       yscale="linear", ylim=None, cut=None, legend_ncol=9,
                        legend_groups=("cls", "tsm_ctsm", "vfm_fmdre")) -> list[str]:
     """one standalone panel per method group plus one shared legend strip.
 
@@ -272,7 +302,8 @@ def plot_group_singles(x, mean, lo, hi, *, xlabel, ylabel, out_dir, prefix_fmt,
     legend_ncol columns, groups in legend_groups order, so it can sit under
     the row at full width. emits {out_dir}/{prefix_fmt.format(group=g)}.{pdf,png}
     per non-empty group and once more with group="legend"; returns the methods
-    drawn.
+    drawn. cut is an optional empty y range to remove, see _cut_axis; it replaces
+    yscale and ylim.
     """
     apply_style()
     os.makedirs(out_dir, exist_ok=True)
@@ -297,6 +328,8 @@ def plot_group_singles(x, mean, lo, hi, *, xlabel, ylabel, out_dir, prefix_fmt,
             ax.set_ylim(*ylim)
         ax.grid(True, alpha=0.3)
         ax.tick_params(labelsize=16)
+        if cut is not None:
+            _cut_axis(ax, cut, [d[m] for d in (mean, lo, hi) for m in ms])
         ax.set_xlabel(xlabel, fontsize=18)
         ax.set_ylabel(ylabel, fontsize=18)
         fig.tight_layout(pad=0.35)
