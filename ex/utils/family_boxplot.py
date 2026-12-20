@@ -24,7 +24,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 from matplotlib.patches import Patch
 
-from ex.utils.plot_style import display_name, short_label
+from ex.utils.plot_style import display_name, plot_label, short_label
 from ex.utils.tables import fmt_iqr, write_tables
 
 
@@ -178,12 +178,12 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
         pos = fam_idx + 1
         xticks.append(pos)
         if base and base in data:
-            xlabels.append(display_name(base))
+            xlabels.append(plot_label(display_name(base)))
         else:
             # base absent: name the slot after the variant that is drawn
             drawn = next((v for v in variants if v in data), None)
             xlabels.append(short_label(drawn) if drawn
-                           else display_name(base or variants[0]))
+                           else plot_label(display_name(base or variants[0])))
         overlays = [(v, TRI_COLORS[vi % len(TRI_COLORS)])
                     for vi, v in enumerate(variants) if v in data]
         s2 = s2_of.get(base)

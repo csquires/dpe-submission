@@ -19,7 +19,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 
 from ex.utils.plot_style import apply as apply_style, style_for
-from ex.utils.plot_style import display_name
+from ex.utils.plot_style import display_name, plot_label
 from ex.utils.faceted_lines import order_methods, MARKER_SIZE
 from ex.utils.tables import fmt_pm, fmt_iqr, write_tables
 from ex.synth.model_selection.variants import resolve
@@ -66,7 +66,7 @@ def plot_pstar_grid(x, mean, se, *, ylabel, out_dir, prefix, yscale='linear',
                 continue
             e = np.nan_to_num(se[m][:, t])
             kw = _style(m)
-            lab = display_name(m).replace('Triangular', 'Tri').replace('_', ' ')
+            lab = plot_label(display_name(m).replace('Triangular', 'Tri').replace('_', ' '))
             ax.plot(x, y, label=lab, linewidth=line_w, markersize=MARKER_SIZE,
                     alpha=line_alpha, **kw)
             lo, hi = y - e, y + e

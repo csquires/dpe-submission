@@ -34,7 +34,7 @@ import matplotlib.ticker as mtick
 import numpy as np
 
 from ex.ablations.dokls.variants import resolve
-from ex.utils.plot_style import display_name
+from ex.utils.plot_style import display_name, plot_label
 
 INK, INK2, GRID, SPINE = '#0b0b0b', '#52514e', '#e1e0d9', '#c3c2b7'
 COLOR = {'plugin': '#2a78d6', 'two_leg': '#eb6834', 'nwj': '#1baf7a', 'dv': '#eda100'}
@@ -166,7 +166,7 @@ def figure(d, ks, path):
                 share_ax = share_ax or bot
                 cell(top, bot, d, fam, p, k, c == 0, i == len(ks) - 1)
                 if i == 0:
-                    top.set_title(display_name(fam), fontsize=FS['fam'], color=INK, pad=12)
+                    top.set_title(plot_label(display_name(fam)), fontsize=FS['fam'], color=INK, pad=12)
                     row0.setdefault(j, []).append(top)
                 if c == 0 and j == 0:
                     top.set_ylabel(r'log$_{10}$ RMSE', color=INK2, fontsize=FS['lab'])

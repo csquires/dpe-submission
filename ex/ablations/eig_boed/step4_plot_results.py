@@ -17,7 +17,7 @@ import numpy as np
 import yaml
 from scipy.stats import theilslopes, pearsonr
 
-from ex.utils.plot_style import apply as apply_style, METHOD_GROUPS, style_for
+from ex.utils.plot_style import apply as apply_style, METHOD_GROUPS, plot_label, style_for
 from ex.utils.group_panels import plot_group_row
 from ex.utils.faceted_lines import plot_panels
 from ex.utils.tables import fmt_iqr, fmt_pm, write_tables
@@ -357,7 +357,7 @@ def plot_bias_scatter(results, cfg):
 
                     # scatter plot
                     kw = style_for(m)
-                    ax.scatter(x_m, y_m, label=_disp(m), alpha=0.5, s=20, **kw)
+                    ax.scatter(x_m, y_m, label=plot_label(_disp(m)), alpha=0.5, s=20, **kw)
 
         if not has_data:
             plt.close(fig)
@@ -529,7 +529,7 @@ def plot_regret_unfurled(data, cfg):
             for m, med in present:
                 y = med.reshape(-1)
                 color = style_for(m).get("color")
-                ax.plot(x, y, color=color, lw=1.7, label=_disp(m), alpha=0.95)
+                ax.plot(x, y, color=color, lw=1.7, label=plot_label(_disp(m)), alpha=0.95)
                 lo = _g(data, "regret_by_round", m, geom, "lo")
                 hi = _g(data, "regret_by_round", m, geom, "hi")
                 if lo is not None and hi is not None:
@@ -547,7 +547,7 @@ def plot_regret_unfurled(data, cfg):
             ax.set_xlim(0, R * T - 1)
             ax.set_xlabel("Trials")
             ax.set_ylabel("anytime design regret (nats)")
-            ax.set_title(f"{_FAM_DISPLAY.get(fam, fam.upper())}  [{geom}]")
+            ax.set_title(plot_label(f"{_FAM_DISPLAY.get(fam, fam.upper())}  [{geom}]"))
             # legend OUTSIDE the axes (right) so it can't overlap the round labels
             ax.legend(fontsize=8, ncol=1, frameon=False,
                       loc="upper left", bbox_to_anchor=(1.01, 1.0))

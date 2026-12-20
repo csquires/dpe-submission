@@ -173,15 +173,32 @@ def display_name(method: str) -> str:
     return DISPLAY_NAME.get(method, method).replace("MultiHead", "")
 
 
-def short_label(method: str) -> str:
-    """compact legend spelling: display_name, MHT -> TDRE, Tri prefix, no underscores.
+# figure-text spelling of method names. the keys stay the names in code, data
+# and tables; only the text that a figure draws uses the values.
+PLOT_RENAME: dict = {"VFM": "TST"}
 
-    e.g. TriangularCTSM_V2 -> TriCTSM V2, MHT_DV -> TDRE DV.
+
+def plot_label(text: str) -> str:
+    """text as a figure draws it: each PLOT_RENAME key is replaced by its value.
+
+    e.g. TriangularVFM_V1 -> TriangularTST_V1, "VFM" -> "TST". apply it last, to
+    the full string that goes into a label, tick, legend or title.
+    """
+    for old, new in PLOT_RENAME.items():
+        text = text.replace(old, new)
+    return text
+
+
+def short_label(method: str) -> str:
+    """compact legend spelling: display_name, MHT -> TDRE, Tri prefix, no underscores,
+    then plot_label.
+
+    e.g. TriangularCTSM_V2 -> TriCTSM V2, MHT_DV -> TDRE DV, VFM -> TST.
     """
     lab = display_name(method)
     if lab.startswith("MHT"):
         lab = "TDRE" + lab[3:]
-    return lab.replace("Triangular", "Tri").replace("_", " ")
+    return plot_label(lab.replace("Triangular", "Tri").replace("_", " "))
 
 
 def box_style():
