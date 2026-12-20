@@ -41,6 +41,10 @@ scratch/*
 ex/utils/hpo/optuna/configs/eig_*.py
 ex/utils/hpo/optuna/configs/occupancy_*.py
 ex/utils/hpo/optuna/configs/pendulum_*.py
+ex/utils/hpo/optuna/configs/*_peak_*.py
+ex/utils/hpo/optuna/configs/*_avi.py
+ex/utils/hpo/optuna/configs/*_av.py
+ex/utils/hpo/optuna/configs/*_bv.py
 ex/utils/drain_queue.sh
 ex/**/figures/
 
