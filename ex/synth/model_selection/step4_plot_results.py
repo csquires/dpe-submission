@@ -21,6 +21,7 @@ import numpy as np
 from ex.utils.plot_style import apply as apply_style, style_for
 from ex.utils.plot_style import display_name, plot_label
 from ex.utils.faceted_lines import order_methods, MARKER_SIZE
+from ex.utils.group_panels import plot_alpha_group_row, plot_block_quads
 from ex.utils.tables import fmt_pm, fmt_iqr, write_tables
 from ex.synth.model_selection.variants import resolve
 
@@ -136,6 +137,53 @@ def load_pair(f, mean_pat, se_pat):
     return mean, se
 
 
+def plot_family_blocks(variant, out_dir, font_scale=1.5):
+    """absolute eldr error as one block of method-group panels per p* test set.
+
+    summary of the variant --> mean +/- se per method, (n_kl, n_test)
+    --> ex.utils.group_panels.plot_alpha_group_row, the layout of the elbo
+    by-alpha figure: three flush panels per test set, one shared log y axis,
+    one legend below. emits {out_dir}/model_selection_eldr_err_by_pstar.{pdf,png}.
+    """
+    _, config = resolve(variant)
+    kl = np.array(config['kl_distances'], dtype=float)
+    with h5py.File(f"{config['processed_results_dir']}/new_pstar.h5", 'r') as f:
+        mean, se = load_pair(f, 'eldr_err_{m}_mean', 'eldr_err_{m}_se')
+    lo = {m: mean[m] - np.nan_to_num(se[m]) for m in mean}
+    hi = {m: mean[m] + np.nan_to_num(se[m]) for m in mean}
+    y_lo = min(np.nanmin(v) for v in mean.values())
+    y_hi = max(np.nanmax(v) for v in hi.values())
+    return plot_alpha_group_row(
+        kl, mean, lo, hi, TEST_SET_TITLES[:config['ntest_sets']],
+        (max(y_lo, 1e-4) * 0.8, y_hi * 1.25),
+        xlabel=r'KL$(p_0 \| p_1)$', ylabel='ELDR error (abs)', out_dir=out_dir,
+        prefix='model_selection_eldr_err_by_pstar', xscale='log', yscale='log',
+        font_scale=font_scale)
+
+
+def plot_family_quads(variant, out_dir):
+    """absolute eldr error, one tight figure per p* test set for a 2x2 grid.
+
+    summary of the variant --> mean +/- se per method, (n_kl, n_test)
+    --> ex.utils.group_panels.plot_block_quads on one shared log y range.
+    emits {out_dir}/model_selection_eldr_err_quad_{i}.{pdf,png} and _legend.
+    """
+    _, config = resolve(variant)
+    kl = np.array(config['kl_distances'], dtype=float)
+    with h5py.File(f"{config['processed_results_dir']}/new_pstar.h5", 'r') as f:
+        mean, se = load_pair(f, 'eldr_err_{m}_mean', 'eldr_err_{m}_se')
+    lo = {m: mean[m] - np.nan_to_num(se[m]) for m in mean}
+    hi = {m: mean[m] + np.nan_to_num(se[m]) for m in mean}
+    y_lo = min(np.nanmin(v) for v in mean.values())
+    y_hi = max(np.nanmax(v) for v in hi.values())
+    return plot_block_quads(
+        kl, mean, lo, hi, TEST_SET_TITLES[:config['ntest_sets']],
+        (max(y_lo, 1e-4) * 0.8, y_hi * 1.25),
+        xlabel=r'KL$(p_0 \| p_1)$', ylabel='ELDR error (abs)', out_dir=out_dir,
+        prefix='model_selection_eldr_err_quad', xscale='log', yscale='log',
+        show_title=False)
+
+
 def main(variant: str | None = None):
     tag, config = resolve(variant)
     processed_dir = config['processed_results_dir']
@@ -205,5 +253,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Step 4: Plot ELDR estimation results.')
     parser.add_argument('--variant', type=str, required=True,
                         help='Variant tag (precedence: --variant > $DPE_MS_VARIANT > DEFAULT_TAG)')
+    parser.add_argument('--family-blocks', type=str, default=None, metavar='OUT_DIR',
+                        help='only write the family-block figure of the absolute '
+                             'eldr error into OUT_DIR; no other figure or table')
+    parser.add_argument('--family-quads', type=str, default=None, metavar='OUT_DIR',
+                        help='only write one figure per p* test set (for a 2x2 grid) '
+                             'of the absolute eldr error into OUT_DIR')
     args = parser.parse_args()
-    main(args.variant)
+    if args.family_quads:
+        plot_family_quads(args.variant, args.family_quads)
+    elif args.family_blocks:
+        plot_family_blocks(args.variant, args.family_blocks)
+    else:
+        main(args.variant)

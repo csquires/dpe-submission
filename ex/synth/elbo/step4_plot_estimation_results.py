@@ -20,7 +20,7 @@ import h5py
 import numpy as np
 import yaml
 
-from ex.utils.group_panels import plot_group_row, plot_alpha_group_row
+from ex.utils.group_panels import plot_group_row, plot_alpha_group_row, plot_block_quads
 from ex.utils.plot_style import display_name
 from ex.utils.tables import fmt_pm, fmt_iqr, write_tables
 
@@ -29,6 +29,11 @@ def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config",  default="ex/synth/elbo/config1.yaml")
     p.add_argument("--winners", default="scratch/gold_winners/winners.elbo.yaml")
+    p.add_argument("--quads", default=None, metavar="OUT_DIR",
+                   help="only write one regret figure per alpha (for a 2x2 grid) into OUT_DIR")
+    p.add_argument("--col", default=None, metavar="OUT_DIR",
+                   help="only write the regret figure of the first alpha, with a legend at "
+                        "column width, into OUT_DIR")
     return p.parse_args()
 
 
@@ -153,6 +158,19 @@ def main():
                           if k.startswith("mae_") and k.endswith("_mean")} & present)
         by_alpha = load_variant(f, methods)
         pooled   = load_variant(f, methods, "pooled_")
+
+    if args.quads or args.col:
+        reg, lo, hi = by_alpha["reg"], by_alpha["reg_lo"], by_alpha["reg_hi"]
+        labels = [rf"$\alpha = {a:.2g}$" for a in alphas]
+        kw = dict(xlabel=r"$\beta$ (Design EIG %)", ylabel="Rel. ELDR regret", show_title=False)
+        ylim = shared_ylim(lo, hi, "linear")
+        if args.quads:
+            plot_block_quads(deps, reg, lo, hi, labels, ylim, out_dir=args.quads,
+                             prefix="elbo_regret_quad", **kw)
+        if args.col:
+            plot_block_quads(deps, reg, lo, hi, labels[:1], ylim, out_dir=args.col,
+                             prefix="elbo_regret_col", legend_width_in=3.3, legend_ncol=4, **kw)
+        return
 
     os.makedirs(figures_dir, exist_ok=True)
 

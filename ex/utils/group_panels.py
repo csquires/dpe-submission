@@ -250,11 +250,16 @@ def plot_alpha_group_row(x, mean, lo, hi, col_labels, ylim, *, xlabel, ylabel,
             # strictly-interior x ticks so no label lands on a flush boundary;
             # fewer of them when fonts are scaled up (else big labels collide);
             # minor ticks add density without labels.
-            nb = 3 if fs > 1.2 else 5
-            xt = [t for t in mticker.MaxNLocator(nbins=nb).tick_values(x.min(), x.max())
-                  if x.min() < t < x.max()]
-            ax.set_xticks(xt)
-            ax.xaxis.set_minor_locator(mticker.AutoMinorLocator(2))
+            if xscale == "log":                            # decades inside the range
+                dec = 10.0 ** np.arange(np.floor(np.log10(x.min())),
+                                        np.ceil(np.log10(x.max())) + 1)
+                ax.set_xticks([t for t in dec if x.min() < t < x.max()])
+            else:
+                nb = 3 if fs > 1.2 else 5
+                xt = [t for t in mticker.MaxNLocator(nbins=nb).tick_values(x.min(), x.max())
+                      if x.min() < t < x.max()]
+                ax.set_xticks(xt)
+                ax.xaxis.set_minor_locator(mticker.AutoMinorLocator(2))
             ax.grid(True, which="major", alpha=0.3)
             ax.tick_params(labelsize=tick_fs)
             if idx != 0:                                   # y axis drawn once (leftmost)
@@ -371,3 +376,86 @@ def _save(fig, out_dir, prefix):
                     bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
     print(f"  saved {prefix}.{{pdf,png}}")
+
+
+def plot_block_quads(x, mean, lo, hi, col_labels, ylim, *, xlabel, ylabel, out_dir,
+                     prefix, xscale="linear", yscale="linear", width_in=3.3,
+                     height_in=1.55, legend_width_in=6.9, legend_ncol=9, fs=7.0,
+                     show_title=True) -> list[str]:
+    """one tight figure per column label, for a 2x2 grid of 0.49-width subfigures.
+
+    each figure holds the METHOD_GROUPS panels of one column flush, on the shared
+    ylim, with no legend; it is sized at print width so fonts print at fs points.
+    a separate strip holds the legend of every drawn method.
+
+    Args:
+      mean/lo/hi: dict method -> (L, n_col) grid.
+      col_labels: title per column (drawn when show_title); one file per entry, for
+                  the first len(col_labels) columns of the grids.
+      legend_width_in, legend_ncol: size and columns of the legend strip.
+    emits {prefix}_{i}.{pdf,png} per column and {prefix}_legend.{pdf,png}; returns
+    the methods drawn.
+    """
+    apply_style()
+    os.makedirs(out_dir, exist_ok=True)
+    x = np.asarray(x)
+    groups = []
+    for g, members in METHOD_GROUPS.items():
+        ms = [m for m in _resolve(members, mean) if np.isfinite(mean[m]).any()]
+        if ms:
+            groups.append((g, ms))
+    drawn, handles = [], {}
+    for ci, label in enumerate(col_labels):
+        fig, axes = plt.subplots(1, len(groups), figsize=(width_in, height_in),
+                                 sharey=True, gridspec_kw={"wspace": 0.0})
+        axes = np.atleast_1d(axes)
+        for gi, (g, ms) in enumerate(groups):
+            ax = axes[gi]
+            for m in ms:
+                kw = style_for(ALIAS.get(m, m))
+                (line,) = ax.plot(x, mean[m][:, ci], label=short_label(m), linewidth=0.9,
+                                  markersize=2.0, alpha=0.8, **kw)
+                band_lo = np.asarray(lo[m][:, ci], dtype=float)
+                if yscale == "log":
+                    band_lo = np.maximum(band_lo, ylim[0])
+                ax.fill_between(x, band_lo, hi[m][:, ci], color=kw["color"],
+                                alpha=ERROR_BAND_ALPHA, linewidth=0)
+                if m not in drawn:
+                    drawn.append(m)
+                    handles[m] = line
+            ax.set_xscale(xscale)
+            ax.set_yscale(yscale)
+            ax.set_ylim(*ylim)
+            if xscale == "log":
+                dec = 10.0 ** np.arange(np.floor(np.log10(x.min())), np.ceil(np.log10(x.max())) + 1)
+                ax.set_xticks([t for t in dec if x.min() < t < x.max()])
+            else:
+                xt = [t for t in mticker.MaxNLocator(nbins=3).tick_values(x.min(), x.max())
+                      if x.min() < t < x.max()]
+                ax.set_xticks(xt)
+            ax.grid(True, which="major", alpha=0.3)
+            ax.tick_params(labelsize=fs - 1, pad=1.5, length=2)
+            if gi:
+                ax.tick_params(left=False, labelleft=False)
+        axes[0].set_ylabel(ylabel, fontsize=fs, labelpad=1)
+        if yscale == "log":
+            axes[0].yaxis.set_major_locator(mticker.LogLocator(base=10.0, numticks=6))
+        if show_title:
+            axes[len(groups) // 2].set_title(label, fontsize=fs + 0.5, pad=2)
+        fig.supxlabel(xlabel, fontsize=fs, y=0.0, va="bottom")
+        fig.tight_layout(pad=0.05)
+        fig.subplots_adjust(wspace=0.0)
+        for ext in ("pdf", "png"):
+            fig.savefig(os.path.join(out_dir, f"{prefix}_{ci}.{ext}"), dpi=200,
+                        bbox_inches="tight", pad_inches=0.01)
+        plt.close(fig)
+    fig = plt.figure(figsize=(legend_width_in, 0.5))
+    fig.legend([handles[m] for m in drawn], [short_label(m) for m in drawn], loc="center",
+               ncol=legend_ncol, fontsize=fs, frameon=False, handlelength=1.4, columnspacing=0.9,
+               labelspacing=0.2, borderpad=0.0, handletextpad=0.3)
+    for ext in ("pdf", "png"):
+        fig.savefig(os.path.join(out_dir, f"{prefix}_legend.{ext}"), dpi=200,
+                    bbox_inches="tight", pad_inches=0.01)
+    plt.close(fig)
+    print(f"  saved {prefix}_{{0..{len(col_labels) - 1}}} and {prefix}_legend")
+    return drawn
