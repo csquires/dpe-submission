@@ -115,7 +115,8 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
                         ylabel="Pointwise LDR MAE", out_dir=".", prefix="mae",
                         families=DEFAULT_FAMILIES, s2_of=S2_OF, yscale="log",
                         height=DEFAULT_HEIGHT, clip_to_whiskers=False,
-                        table_data=None) -> None:
+                        table_data=None, pooled=False, width=None,
+                        font_scale=1.0, ylim=None) -> None:
     """family-grouped box plot; one box per sweep value within each family slot.
 
     wide print-size layout: short horizontal family labels, fonts per SIZES, one
@@ -136,11 +137,21 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
             of the panel. clipping never changes the emitted tables.
       table_data: series for the tables, if they differ from the plotted ones.
             use it to report a method the panel leaves out. defaults to data.
+      width: canvas width in inches; defaults to 1.8 per family, at least 12.5.
+      font_scale: factor on every font size, for a canvas narrower than the default.
+      ylim: fixed (lo, hi) y range, e.g. shared by several panels; the number of
+            points outside it is annotated as with clip_to_whiskers.
+      pooled: draw one box per method over every sweep value and seed together;
+            the sweep legend and the tables are left out.
       ylabel / out_dir / prefix / families / s2_of / yscale: as named.
 
     emits {out_dir}/{prefix}_boxplot.{pdf,png}.
     """
+    fs = {k: v * font_scale for k, v in SIZES.items()}
     data = {m: np.atleast_2d(v) for m, v in data.items() if np.isfinite(v).any()}
+    if pooled:
+        data = {m: v.reshape(1, -1) for m, v in data.items()}
+        sweep_values = [0.0]
     valid = _drawn_families(families, data, s2_of)
     if not valid:
         print(f"no data for {prefix} boxplot; skipping")
@@ -151,7 +162,7 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
     offsets = np.linspace(-0.26, 0.26, n_sw) if n_sw > 1 else np.array([0.0])
     fracs = np.linspace(0.45, 1.0, n_sw) if n_sw > 1 else np.array([1.0])
 
-    fig, ax = plt.subplots(figsize=(max(12.5, n_fam * 1.8), height))
+    fig, ax = plt.subplots(figsize=(width or max(12.5, n_fam * 1.8), height))
 
     def _draw_box(values, pos, width, color, zorder):
         vals = np.asarray(values)
@@ -172,7 +183,7 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
         bp['boxes'][0].set_alpha(BOX_ALPHA)
         bp['boxes'][0].set_zorder(zorder)
 
-    base_w = 0.20
+    base_w = 0.5 if pooled else 0.20
     xticks, xlabels = [], []
     for fam_idx, (base, variants) in enumerate(valid):
         pos = fam_idx + 1
@@ -198,12 +209,22 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
                           _shade(c, fracs[ki]), zorder=3 + oi)
 
     ax.set_xticks(xticks)
-    ax.set_xticklabels(xlabels, fontsize=SIZES['tickx'])
+    ax.set_xticklabels(xlabels, fontsize=fs['tickx'])
     ax.set_xlim(0.4, n_fam + 0.6)
-    ax.set_ylabel(ylabel, fontsize=SIZES['ylab'])
+    ax.set_ylabel(ylabel, fontsize=fs['ylab'])
     ax.set_yscale(yscale)
-    ax.tick_params(axis='y', labelsize=SIZES['ticky'])
-    if clip_to_whiskers:
+    ax.tick_params(axis='y', labelsize=fs['ticky'])
+    if ylim is not None:
+        ax.set_ylim(*ylim)
+        flat = np.concatenate([np.asarray(v).ravel() for v in data.values()])
+        flat = flat[np.isfinite(flat)]
+        n_out = int(((flat < ylim[0]) | (flat > ylim[1])).sum())
+        if n_out:
+            ax.text(0.995, 0.97, f'{n_out} points outside axis', transform=ax.transAxes,
+                    ha='right', va='top', fontsize=16 * font_scale, color='0.35')
+        if yscale == 'log':
+            ax.yaxis.set_major_locator(mticker.LogLocator(base=10.0, numticks=6))
+    elif clip_to_whiskers:
         _clip_axis(ax, data, yscale)
     elif yscale == 'log':
         ax.yaxis.set_major_locator(mticker.LogLocator(base=10.0, numticks=6))
@@ -216,24 +237,30 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
         Patch(facecolor=TRI_COLORS[2], alpha=BOX_ALPHA, label='Tri V3'),
         Patch(facecolor=S2_COLOR, alpha=BOX_ALPHA, label='FMDRE S2'),
     ]
+    if pooled and all(len(v) <= 1 for _, v in valid):        # one triangular variant per family
+        hue_handles = [hue_handles[0],
+                       Patch(facecolor=TRI_COLORS[0], alpha=BOX_ALPHA, label='Triangular'),
+                       hue_handles[4]]
     sweep_disp = SWEEP_DISP.get(sweep_name, sweep_name)
     sw_handles = [Patch(facecolor=_shade(COLOR_NON_TRI, fracs[ki]), alpha=BOX_ALPHA,
                         label=f'{sweep_disp} = {sweep_values[ki]:g}') for ki in range(n_sw)]
-    one_row = len(hue_handles) + n_sw <= MAX_ONE_ROW
+    if pooled:
+        sw_handles = []
+    one_row = len(hue_handles) + len(sw_handles) <= MAX_ONE_ROW
     canvas_px = height * DPI
     key = 'one_row' if one_row else 'two_rows'
-    fig.subplots_adjust(left=0.085, right=0.995,
+    fig.subplots_adjust(left=0.13 if pooled else 0.085, right=0.995,
                         top=1.0 - TOP_PX / canvas_px,
-                        bottom=LEGEND_PX[key] / canvas_px)
+                        bottom=LEGEND_PX[key] * font_scale / canvas_px)
     # anchors are figure fractions; scale them so the rows hold their pixel offset.
     scale = DEFAULT_HEIGHT / height
-    common = dict(fontsize=SIZES['leg'], loc='lower center', frameon=False,
+    common = dict(fontsize=fs['leg'], loc='lower center', frameon=False,
                   handlelength=1.2, handletextpad=0.5)
     if one_row:
         fig.legend(handles=hue_handles + sw_handles,
-                   ncol=len(hue_handles) + n_sw, columnspacing=0.9,
+                   ncol=len(hue_handles) + len(sw_handles), columnspacing=0.9,
                    bbox_to_anchor=(0.54, 0.005 * scale),
-                   **{**common, 'fontsize': SIZES['leg_one_row']})
+                   **{**common, 'fontsize': fs['leg_one_row']})
     else:
         fig.legend(handles=hue_handles, ncol=5, columnspacing=1.2,
                    bbox_to_anchor=(0.54, 0.105 * scale), **common)
@@ -246,6 +273,8 @@ def plot_family_boxplot(data, sweep_values, *, sweep_name="K1",
     print(f"saved {prefix}_boxplot.{{pdf,png}}")
     plt.close(fig)
 
+    if pooled:
+        return
     tabulated = data if table_data is None else {
         m: np.atleast_2d(v) for m, v in table_data.items() if np.isfinite(v).any()}
     _write_box_tables(tabulated, sweep_values, sweep_name,
