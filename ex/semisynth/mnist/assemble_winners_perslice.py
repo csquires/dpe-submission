@@ -1,7 +1,7 @@
 """assemble per-slice winners.yaml for mnist peak campaign.
 
 reads best_hp.json produced by aggregate_holdout for every
-(method, slice) pair in ex.utils.hpo.optuna.configs.mnist_peak_avi,
+(method, slice) pair in ex.utils.hpo.optuna.configs.mnist_peak,
 emits schema A yaml with `per_bucket` keyed by the step2 adapter's
 bucket_for_cell string ("alpha_idx_{a}").
 
@@ -36,7 +36,7 @@ from ex.utils.hpo.optuna.study_config import load_config
 from ex.utils.hpo.optuna.storage import _serialize_slice
 
 
-CFG_MODULE = "ex.utils.hpo.optuna.configs.mnist_peak_avi"
+CFG_MODULE = "ex.utils.hpo.optuna.configs.mnist_peak"
 OUT_PATH = Path("scratch/gold_winners/winners.mnist.perslice.yaml")
 
 
