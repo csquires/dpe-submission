@@ -14,13 +14,13 @@
 #   bash add_keeper.sh ex.utils.hpo.optuna.configs.eig_reg  # add a campaign
 #
 #SBATCH --job-name=optredis
-#SBATCH --partition=cpu
-#SBATCH --qos=cpu_qos
-#SBATCH --time=24:00:00
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=96G
+#SBATCH --partition=array
+#SBATCH --array=0-0
+#SBATCH --time=2-00:00:00
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
 #SBATCH --requeue
-#SBATCH --output=logs/optredis_%j.out
+#SBATCH --output=logs/optredis_%A_%a.out
 source ~/.bashrc
 conda activate fac
 set -u

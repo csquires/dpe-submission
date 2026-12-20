@@ -12,18 +12,20 @@
 
 # activate conda before `set -u` -- /etc/bashrc references unbound vars.
 source ~/.bashrc
-conda activate fac
+conda activate ${DPE_CONDA_ENV:-fac}
 
 set -e -u
 
 config=""
 method=""
 lane=""
+kpb=""
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--config) config="$2"; shift 2 ;;
 		--method) method="$2"; shift 2 ;;
 		--lane)   lane="$2";   shift 2 ;;
+		--k-per-budget) kpb="$2"; shift 2 ;;
 		*) echo "unknown arg: $1"; exit 2 ;;
 	esac
 done
@@ -66,7 +68,7 @@ if [ -z "$slices_csv" ]; then
 
 # 1. total element count = |pool| * |holdout_pool|.
 n=$(python -m ex.utils.hpo.optuna.run_holdout \
-		--config "$config" --method "$method" --list-elements 2>/dev/null \
+		--config "$config" --method "$method" --list-elements ${kpb:+--k-per-budget "$kpb"} 2>/dev/null \
 		| tail -1)
 if ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$n" -eq 0 ]; then
 	echo "error: could not determine element count (got '$n')"; exit 1
@@ -95,7 +97,7 @@ print(f"B={B}")
 print(f"cores={cores}")
 print(f"walltime={l.worker_walltime}")
 print(f"throttle={l.max_concurrent}")
-print(f"constraint={l.constraint}")
+print(f'constraint="{l.constraint}"')
 PY
 )"
 for v in partition cpus_per_task mem B walltime throttle; do
@@ -121,20 +123,20 @@ arr_jid=$(sbatch --parsable \
 	--time="${walltime}" \
 	--requeue \
 	--output="logs/${base}_%A_%a.out" \
-	--wrap="source ~/.bashrc && conda activate fac && cd ${workdir} && python -m ex.utils.hpo.optuna.run_holdout --config ${config} --method ${method} --chunk-idx \${SLURM_ARRAY_TASK_ID} --chunk-size ${B} --cores-per-trial ${cores}")
+	--wrap="source ~/.bashrc && conda activate ${DPE_CONDA_ENV:-fac} && cd ${workdir} && python -m ex.utils.hpo.optuna.run_holdout --config ${config} --method ${method} --chunk-idx \${SLURM_ARRAY_TASK_ID} --chunk-size ${B} --cores-per-trial ${cores} ${kpb:+--k-per-budget $kpb}")
 
 # 3. aggregator: phase-1 (per-candidate) + phase-2 (per-study winner).
 agg_jid=$(sbatch --parsable \
 	--job-name="${base}_aggregate" \
-	--partition=cpu \
-	--qos=cpu_qos \
+	--partition=array \
+	--array=0-0 \
 	--cpus-per-task=2 \
 	--mem=4G \
 	--time=00:30:00 \
 	--requeue \
 	--dependency="afterany:${arr_jid}" \
 	--output="logs/${base}_aggregate_%j.out" \
-	--wrap="source ~/.bashrc && conda activate fac && cd ${workdir} && python -m ex.utils.hpo.optuna.aggregate_holdout --config ${config} --method ${method}")
+	--wrap="source ~/.bashrc && conda activate ${DPE_CONDA_ENV:-fac} && cd ${workdir} && python -m ex.utils.hpo.optuna.aggregate_holdout --config ${config} --method ${method}")
 
     echo "submitted array ${arr_jid} (size ${n}, throttle %${throttle}) + aggregator ${agg_jid}"
 
@@ -170,7 +172,7 @@ print(f"B={B}")
 print(f"cores={cores}")
 print(f"walltime={l.worker_walltime}")
 print(f"throttle={l.max_concurrent}")
-print(f"constraint={l.constraint}")
+print(f'constraint="{l.constraint}"')
 PY
 )"
         for v in partition cpus_per_task mem B walltime throttle; do
@@ -196,19 +198,19 @@ PY
             --time="${walltime}" \
             --requeue \
             --output="logs/${base}_%A_%a.out" \
-            --wrap="source ~/.bashrc && conda activate fac && cd ${workdir} && python -m ex.utils.hpo.optuna.run_holdout --config ${config} --method ${method} --slice ${s} --chunk-idx \${SLURM_ARRAY_TASK_ID} --chunk-size ${B} --cores-per-trial ${cores}")
+            --wrap="source ~/.bashrc && conda activate ${DPE_CONDA_ENV:-fac} && cd ${workdir} && python -m ex.utils.hpo.optuna.run_holdout --config ${config} --method ${method} --slice ${s} --chunk-idx \${SLURM_ARRAY_TASK_ID} --chunk-size ${B} --cores-per-trial ${cores}")
 
         agg_jid=$(sbatch --parsable \
             --job-name="${base}_aggregate" \
-            --partition=cpu \
-            --qos=cpu_qos \
+            --partition=array \
+            --array=0-0 \
             --cpus-per-task=2 \
             --mem=4G \
             --time=00:30:00 \
             --requeue \
             --dependency="afterany:${arr_jid}" \
             --output="logs/${base}_aggregate_%j.out" \
-            --wrap="source ~/.bashrc && conda activate fac && cd ${workdir} && python -m ex.utils.hpo.optuna.aggregate_holdout --config ${config} --method ${method} --slice ${s}")
+            --wrap="source ~/.bashrc && conda activate ${DPE_CONDA_ENV:-fac} && cd ${workdir} && python -m ex.utils.hpo.optuna.aggregate_holdout --config ${config} --method ${method} --slice ${s}")
 
         echo "submitted slice_${s}: array ${arr_jid} (size ${n}, throttle %${throttle}) + aggregator ${agg_jid}"
     done
